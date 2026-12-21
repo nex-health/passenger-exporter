@@ -1,16 +1,19 @@
 ARG GO_VERSION=1.27.3
 
-FROM golang:${GO_VERSION} AS builder
+# The builder runs on the build platform and cross-compiles, so no emulation is needed for other targets.
+FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/golang:${GO_VERSION} AS builder
 
+ARG BUILDOS
+ARG BUILDARCH
 ARG TARGETOS
 ARG TARGETARCH
 
 RUN apt-get update -yqq && apt-get install -yqq git
 
 ARG PROMU_VERSION=0.20.0
-ADD https://github.com/prometheus/promu/releases/download/v${PROMU_VERSION}/promu-${PROMU_VERSION}.${TARGETOS}-${TARGETARCH}.tar.gz /tmp/
-RUN tar xf /tmp/promu-${PROMU_VERSION}.${TARGETOS}-${TARGETARCH}.tar.gz -C /tmp && \
-    install -m 755 /tmp/promu-${PROMU_VERSION}.${TARGETOS}-${TARGETARCH}/promu /usr/bin
+ADD https://github.com/prometheus/promu/releases/download/v${PROMU_VERSION}/promu-${PROMU_VERSION}.${BUILDOS}-${BUILDARCH}.tar.gz /tmp/
+RUN tar xf /tmp/promu-${PROMU_VERSION}.${BUILDOS}-${BUILDARCH}.tar.gz -C /tmp && \
+    install -m 755 /tmp/promu-${PROMU_VERSION}.${BUILDOS}-${BUILDARCH}/promu /usr/bin
 
 WORKDIR /workspace
 
@@ -27,7 +30,7 @@ COPY VERSION VERSION
 
 ENV CGO_ENABLED=0
 RUN --mount=target=.git,type=bind,source=.git \
-    promu build
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} promu build
 
 FROM quay.io/prometheus/busybox:latest
 LABEL maintainer="Aurel Canciu <aurel.canciu@nexhealth.com>"
